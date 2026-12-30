@@ -1745,7 +1745,10 @@ function applyClaudeImport() {
   set('agent', formatImportedAgent(ourAgent), isBuyer ? "Buyer's agent" : 'Listing agent');
   set('otherAgent', formatImportedAgent(otherAgent), isBuyer ? 'Listing agent' : "Buyer's agent");
   if (j.lender) set('lender', [j.lender.name, j.lender.company, j.lender.phone, j.lender.email].filter(Boolean).join(', '), 'Lender');
-  if (j.escrow) set('escrow', [j.escrow.officer, j.escrow.company, j.escrow.number ? 'Escrow #' + j.escrow.number : '', j.escrow.phone, j.escrow.email].filter(Boolean).join(', '), 'Escrow');
+  if (j.escrow) {
+    set('escrow', [j.escrow.officer, j.escrow.company, j.escrow.phone, j.escrow.email].filter(Boolean).join(', '), 'Escrow');
+    set('escrowNumber', j.escrow.number, 'Escrow number');
+  }
   if (has(j.price) && isFinite(Number(j.price))) { p.price = '$' + Number(j.price).toLocaleString('en-US'); filled.push('Purchase price'); }
   set('apn', j.apn, 'APN');
   set('yearBuilt', j.year_built, 'Year built');
@@ -2379,11 +2382,13 @@ function renderChecklist() {
       <div class="details-subhead" style="margin-top:0;">Parties &amp; price</div>
       <div class="dates-grid">
         <div class="date-field"><label>${tx.type==='buyer'?'Buyer(s)':'Seller(s)'}</label><input type="text" id="d-client" value="${esc(p.client||'')}" placeholder="Client name(s)" oninput="autoSaveDetails()" /></div>
-        <div class="date-field"><label>${tx.type==='buyer'?"Buyer's agent":'Listing agent'}</label><input type="text" id="d-agent" value="${esc(p.agent||'')}" placeholder="Agent name" oninput="autoSaveDetails()" /></div>
-        <div class="date-field"><label>${tx.type==='buyer'?'Listing agent':"Buyer's agent"}</label><input type="text" id="d-other-agent" value="${esc(p.otherAgent||'')}" placeholder="Other agent name" oninput="autoSaveDetails()" /></div>
         <div class="date-field"><label>${tx.type==='buyer'?'Seller(s)':'Buyer(s)'}</label><input type="text" id="d-other-client" value="${esc(p.otherClient||'')}" placeholder="${tx.type==='buyer'?'Seller name(s)':'Buyer name(s)'}" oninput="autoSaveDetails()" /></div>
+        <div class="date-field"><label>${tx.type==='buyer'?"Buyer's agent":'Listing agent'}</label><input type="text" id="d-agent" value="${esc(p.agent||'')}" placeholder="Agent name" oninput="autoSaveDetails()" /></div>
         <div class="date-field"><label>Lender</label><input type="text" id="d-lender" value="${esc(p.lender||'')}" placeholder="${tx.cashOffer?'N/A — cash offer':'Lender name / contact'}" oninput="autoSaveDetails()" /></div>
+        <div class="date-field"><label>${tx.type==='buyer'?'Listing agent':"Buyer's agent"}</label><input type="text" id="d-other-agent" value="${esc(p.otherAgent||'')}" placeholder="Other agent name" oninput="autoSaveDetails()" /></div>
+        <div class="date-field"><label>${tx.type==='buyer'?"Listing agent's TC":"Buyer's agent's TC"}</label><input type="text" id="d-other-agent-tc" value="${esc(p.otherAgentTc||'')}" placeholder="TC name / contact" oninput="autoSaveDetails()" /></div>
         <div class="date-field"><label>Escrow officer</label><input type="text" id="d-escrow" value="${esc(p.escrow||'')}" placeholder="Escrow officer / company" oninput="autoSaveDetails()" /></div>
+        <div class="date-field"><label>Escrow number</label><input type="text" id="d-escrow-number" value="${esc(p.escrowNumber||'')}" placeholder="Escrow #" oninput="autoSaveDetails()" /></div>
 
         <div class="date-field"><label>Purchase price</label>
           <div style="position:relative;">
@@ -2701,6 +2706,8 @@ function autoSaveDetails() {
     otherClient: get('d-other-client'),
     lender:      get('d-lender'),
     escrow:      get('d-escrow'),
+    escrowNumber: get('d-escrow-number'),
+    otherAgentTc: get('d-other-agent-tc'),
     price:       rawPrice ? '$' + Number(rawPrice).toLocaleString('en-US') : '',
     yearBuilt:   get('d-year-built'),
     apn:         get('d-apn'),
@@ -2763,6 +2770,8 @@ function saveTxDetails() {
     otherClient: document.getElementById('d-other-client')?.value.trim() || '',
     lender:      document.getElementById('d-lender')?.value.trim() || '',
     escrow:      document.getElementById('d-escrow')?.value.trim() || '',
+    escrowNumber: document.getElementById('d-escrow-number')?.value.trim() || '',
+    otherAgentTc: document.getElementById('d-other-agent-tc')?.value.trim() || '',
     price:       rawPriceSave ? '$' + Number(rawPriceSave).toLocaleString('en-US') : '',
     yearBuilt:   document.getElementById('d-year-built')?.value.trim() || '',
     apn:         document.getElementById('d-apn')?.value.trim() || '',
@@ -3182,6 +3191,8 @@ function fillTemplate(tplBody, tx) {
     .replace(/\{\{other_client\}\}/g,         p.otherClient || '')
     .replace(/\{\{lender\}\}/g,               p.lender     || '')
     .replace(/\{\{escrow\}\}/g,               p.escrow     || '')
+    .replace(/\{\{escrow_number\}\}/g,        p.escrowNumber || '')
+    .replace(/\{\{other_agent_tc\}\}/g,       p.otherAgentTc || '')
     .replace(/\{\{price\}\}/g,                p.price      || '')
     .replace(/\{\{acceptance\}\}/g,           fmtDate(d.acceptance))
     .replace(/\{\{purchase_agreement_date\}\}/g, fmtDate(d.purchase_agreement))
@@ -3405,7 +3416,7 @@ function renderEmails() {
         <div class="field-group"><label>Template name</label><input type="text" id="etpl-title-${def.key}" value="${esc(tpl.title||def.title||'')}" /></div>
         <div class="field-group"><label>Subject line</label><input type="text" id="etpl-subj-${def.key}" value="${esc(tpl.subject)}" /></div>
         <div class="field-group">
-          <label>Body — use placeholders: <span class="var-pill">{{address}}</span><span class="var-pill">{{client}}</span><span class="var-pill">{{agent}}</span><span class="var-pill">{{lender}}</span><span class="var-pill">{{escrow}}</span><span class="var-pill">{{inspection_date}}</span><span class="var-pill">{{loan_date}}</span><span class="var-pill">{{appraisal_date}}</span><span class="var-pill">{{insurance_date}}</span><span class="var-pill">{{seller_disclosures_date}}</span><span class="var-pill">{{possession_date}}</span><span class="var-pill">{{coe}}</span><span class="var-pill">{{upcoming_dates}}</span></label>
+          <label>Body — use placeholders: <span class="var-pill">{{address}}</span><span class="var-pill">{{client}}</span><span class="var-pill">{{agent}}</span><span class="var-pill">{{lender}}</span><span class="var-pill">{{escrow}}</span><span class="var-pill">{{escrow_number}}</span><span class="var-pill">{{other_agent_tc}}</span><span class="var-pill">{{inspection_date}}</span><span class="var-pill">{{loan_date}}</span><span class="var-pill">{{appraisal_date}}</span><span class="var-pill">{{insurance_date}}</span><span class="var-pill">{{seller_disclosures_date}}</span><span class="var-pill">{{possession_date}}</span><span class="var-pill">{{coe}}</span><span class="var-pill">{{upcoming_dates}}</span></label>
           <div class="rte-toolbar">
             <button type="button" class="rte-btn" title="Bold" onmousedown="event.preventDefault()" onclick="rteFormat('etpl-body-${def.key}','bold')"><strong>B</strong></button>
             <button type="button" class="rte-btn" title="Italic" onmousedown="event.preventDefault()" onclick="rteFormat('etpl-body-${def.key}','italic')"><em>I</em></button>
@@ -3534,6 +3545,8 @@ Type: ${tx.type === 'buyer' ? 'Buyer' : 'Listing'}
 ${tx.type === 'buyer' ? 'Buyer(s)' : 'Seller(s)'}: ${p.client || 'not provided'}
 Agent: ${p.agent || 'not provided'}
 ${tx.type === 'buyer' ? 'Listing agent' : "Buyer's agent"}: ${p.otherAgent || 'not provided'}
+${tx.type === 'buyer' ? "Listing agent's TC" : "Buyer's agent's TC"}: ${p.otherAgentTc || 'not provided'}
+Escrow number: ${p.escrowNumber || 'not provided'}
 Purchase price: ${p.price || 'not provided'}
 Acceptance date: ${d.acceptance ? fmtDate(d.acceptance) : 'not provided'}
 Inspection contingency: ${d.inspection ? fmtDate(d.inspection) : 'not provided'}
